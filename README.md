@@ -52,7 +52,9 @@ Manual channel mode (auto-rotate off):
 Host side (dirtyJTAG): `host/ila_read.py --channels 12 [--out capture.csv]`
 (`--slow` reads one 32-bit word per ER1 access instead of a single long
 scan — slower but transport-safe on flaky USB probes; `--retries N`
-retries the whole capture).  Board-validated on the i2s_spdif design.
+retries the whole capture).  Both readout paths are word-aligned and
+covered by simulation (see below).  Board-validated on the i2s_spdif
+design.
 
 ## Simulation
 
@@ -67,8 +69,14 @@ the debug and integration testbenches live in `tb/jtag_tap_model.vh`
 CI (`.github/workflows/ci.yml`) runs lint + sim on push/PR.
 
 Coverage includes parameter-boundary and randomized ILA tests (golden
-stream comparison), illegal-parameter guard checks, auto-rotate scan, and
-an end-to-end capture → status → burst readout over a behavioral TAP model.
+stream comparison), illegal-parameter guard checks, auto-rotate scan, an
+end-to-end capture → status → burst readout over a behavioral TAP model,
+and a randomized end-to-end integration test
+(`tb_ecp5_jtagg_ila_rand`): all four trigger sources, decoy control
+writes that must not re-arm, user-probe readback, both readout paths
+(one long ER1 scan and one 32-bit access per word), and the post-burst
+auto re-arm capture, each checked against a monitor-derived golden
+stream.
 
 ## Resources (yosys synth_ecp5, standalone)
 

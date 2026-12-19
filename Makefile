@@ -37,6 +37,10 @@ sim_ila: | $(BUILD)
 		-o $(BUILD)/tb_ila_rand_wide \
 		tb/tb_datapath_ila_bram_rand.v rtl/datapath_ila_bram.v
 	$(VVP) $(BUILD)/tb_ila_rand_wide +SEED=777 +ROUNDS=100
+	$(IVERILOG) $(IVFLAGS) -DCFG_DEPTH=2 -DCFG_POST=1 -DCFG_PRE=1 \
+		-o $(BUILD)/tb_ila_rand_min \
+		tb/tb_datapath_ila_bram_rand.v rtl/datapath_ila_bram.v
+	$(VVP) $(BUILD)/tb_ila_rand_min +SEED=99 +ROUNDS=100
 	@for bad in BAD_DEPTH BAD_DEPTH1 BAD_POST BAD_POST_NEG BAD_PRE_MIN BAD_PRE_NEG; do \
 		$(IVERILOG) $(IVFLAGS) -D$$bad -o $(BUILD)/tb_ila_guard \
 			tb/tb_datapath_ila_bram_guard.v rtl/datapath_ila_bram.v || \
@@ -52,6 +56,14 @@ sim_integration: | $(BUILD)
 	$(IVERILOG) $(IVFLAGS) -o $(BUILD)/tb_ecp5_jtagg_ila \
 		tb/tb_ecp5_jtagg_ila.v $(RTL)
 	$(VVP) $(BUILD)/tb_ecp5_jtagg_ila
+	$(IVERILOG) $(IVFLAGS) -o $(BUILD)/tb_ecp5_jtagg_ila_rand \
+		tb/tb_ecp5_jtagg_ila_rand.v $(RTL)
+	$(VVP) $(BUILD)/tb_ecp5_jtagg_ila_rand +SEED=1 +ROUNDS=12
+	$(VVP) $(BUILD)/tb_ecp5_jtagg_ila_rand +SEED=271828 +ROUNDS=12
+	$(IVERILOG) $(IVFLAGS) -DCFG_DEPTH=32 -DCFG_POST=6 -DCFG_PRE=6 \
+		-DCFG_CHANNELS=3 -o $(BUILD)/tb_jtagg_ila_rand_cfg \
+		tb/tb_ecp5_jtagg_ila_rand.v $(RTL)
+	$(VVP) $(BUILD)/tb_jtagg_ila_rand_cfg +SEED=424242 +ROUNDS=8
 
 lint:
 	# -Wfuture-PROCASSINIT: CI verilator 5.020 predates the PROCASSINIT
