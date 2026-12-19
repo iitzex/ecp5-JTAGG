@@ -79,10 +79,10 @@ module ecp5_jtagg_ila #(
     localparam [2:0] SRC_IMMEDIATE = 3'd2;
     localparam [2:0] SRC_FULL      = 3'd3;
 
-    /* verilator lint_off */  // PROCASSINIT (blanket form: CI verilator 5.020 rejects the named code)
+    /* verilator lint_off PROCASSINIT */
     reg [2:0]  ctl_src_q     = 3'd0;    // selected trigger source (JTCK dom)
     reg        ctl_arm_toggle = 1'b0;  // toggles on control arm writes
-    /* verilator lint_on */
+    /* verilator lint_on PROCASSINIT */
 
     // No reset term: POR initializers above; ctl_src only changes by write.
     always @(posedge jtck) begin
@@ -95,28 +95,28 @@ module ecp5_jtagg_ila #(
 
     // ctl_src_q crosses into the sample clock domain: rare-changing 3 bits,
     // 2FF sync per bit is enough.
-    /* verilator lint_off */  // PROCASSINIT (blanket form: CI verilator 5.020 rejects the named code)
+    /* verilator lint_off PROCASSINIT */
     reg [2:0] ctl_src_meta = 3'd0, ctl_src_sync = 3'd0;
-    /* verilator lint_on */
+    /* verilator lint_on PROCASSINIT */
     always @(posedge clk) begin
         ctl_src_meta <= ctl_src_q;
         ctl_src_sync <= ctl_src_meta;
     end
 
     // ctl_arm_toggle (JTCK) -> sample-domain pulse, same shape as rearm.
-    /* verilator lint_off */  // PROCASSINIT (blanket form: CI verilator 5.020 rejects the named code)
+    /* verilator lint_off PROCASSINIT */
     reg [2:0] ctl_arm_sync = 3'd0;
-    /* verilator lint_on */
+    /* verilator lint_on PROCASSINIT */
     always @(posedge clk) ctl_arm_sync <= {ctl_arm_sync[1:0], ctl_arm_toggle};
     wire ctl_arm_pulse = ctl_arm_sync[2] ^ ctl_arm_sync[1];
 
     // Auto re-arm: when a burst readout completes, toggle across to the
     // sample clock domain and pulse the ILA arm, so the next trigger is
     // captured without a host command or reset. (arm input also works.)
-    /* verilator lint_off */  // PROCASSINIT (blanket form: CI verilator 5.020 rejects the named code)
+    /* verilator lint_off PROCASSINIT */
     reg        rearm_toggle = 1'b0;
     reg [2:0]  rearm_sync   = 3'd0;
-    /* verilator lint_on */
+    /* verilator lint_on PROCASSINIT */
     always @(posedge clk) rearm_sync <= {rearm_sync[1:0], rearm_toggle};
     wire arm_pulse = rearm_sync[2] ^ rearm_sync[1];
 
@@ -128,9 +128,9 @@ module ecp5_jtagg_ila #(
     // (256 window instead of DEPTH).
     localparam integer PRE_FILL_T = DEPTH - POST_LEN;
     wire ila_arm = arm | arm_pulse | ctl_arm_pulse;
-    /* verilator lint_off */  // PROCASSINIT (blanket form: CI verilator 5.020 rejects the named code)
+    /* verilator lint_off PROCASSINIT */
     reg [11:0] pre_fill = 12'd0;
-    /* verilator lint_on */
+    /* verilator lint_on PROCASSINIT */
     always @(posedge clk) begin
         if (!reset_n || ila_arm)
             pre_fill <= 12'd0;
@@ -163,14 +163,14 @@ module ecp5_jtagg_ila #(
     wire [31:0] status2_word = {8'hA7, ila_trig_offset[15:0], 5'b00000, ctl_src_q};
 
     // Stream sequencer state (JTCK domain)
-    /* verilator lint_off */  // PROCASSINIT (blanket form: CI verilator 5.020 rejects the named code)
+    /* verilator lint_off PROCASSINIT */
     reg [31:0] shift_reg   = 32'd0;
     reg [31:0] next_word   = 32'd0;
     reg [4:0]  bit_cnt     = 5'd0;
     reg [31:0] word_cnt    = 32'd0;
     reg [31:0] burst_len   = 32'd0;
     reg        stream_on   = 1'b0;
-    /* verilator lint_on */
+    /* verilator lint_on PROCASSINIT */
 
     wire data_capture   = er1_capture && (channel == CH_DATA);
     wire status_capture = er1_capture && (channel == CH_STATUS);

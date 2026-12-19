@@ -54,7 +54,10 @@ sim_integration: | $(BUILD)
 	$(VVP) $(BUILD)/tb_ecp5_jtagg_ila
 
 lint:
-	verilator --lint-only -Wall -DSIM --top-module ecp5_jtagg_ila $(RTL)
+	# -Wfuture-PROCASSINIT: CI verilator 5.020 predates the PROCASSINIT
+	# code used in the RTL pragmas; this lets old verilator accept them
+	# (no-op on versions that know the code).
+	verilator --lint-only -Wall -DSIM -Wfuture-PROCASSINIT --top-module ecp5_jtagg_ila $(RTL)
 
 clean:
 	rm -rf $(BUILD)
