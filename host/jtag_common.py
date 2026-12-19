@@ -300,6 +300,44 @@ def select(e, channel):
     return False, e
 
 
+def write_er2(e, value, verify=True):
+    """Raw ER2 write of `value` (7 bits; bit7 enable set internally).
+
+    Used for reserved-index control writes (ILA trigger source 0x70..0x77,
+    PEQ coefficient loader 0x6C..0x6F).  The write also lands in the channel
+    register (readback clamps to ch0), so the caller must select() a real
+    channel before its next ER1 read.  Keeps the deferred-verify bookkeeping
+    consistent with read32().  Returns (ok, jtag).
+
+    verify=False: fire the write once without the readback comparison.  This
+    is REQUIRED for count-framed data streams (e.g. coefficient images): a
+    data chunk equal to a command code (0x7F auto-rotate, ...) makes the
+    debug's channel readback differ from the payload by design, and the
+    default retry would RE-SEND the chunk -- shifting garbage into the
+    stream (count-based framing turns every commit into a data write).
+    """
+    value &= 0x7F
+    attempts = 6 if verify else 1
+    for _ in range(attempts):
+        try:
+            rb = _pkt_select_verify(e.jtag, value)
+            e._fast_sel = value
+            # stash the post-write readback: with verify=False the caller
+            # (count-framed streams) checks it itself and restarts the whole
+            # stream on mismatch -- a retry here would shift the chunk twice
+            e._last_er2_rb = rb & 0x7F
+            if verify and (rb & 0x7F) != value:
+                raise RuntimeError("ER2 write verify: got %02X" % (rb & 0x7F,))
+            return True, e
+        except Exception:
+            if not verify:
+                e = recover(e)
+                return False, e         # transport error: caller restarts
+            pass
+        e = recover(e)
+    return False, e
+
+
 def read32(e, channel):
     """Select `channel` and read its ER1 word; returns (value|None, jtag).
 
@@ -454,25 +492,50 @@ def long_er1_scan(e, nbits):
     Run-Test/Idle; leaves TAP in Run-Test/Idle. Falls back to the legacy
     read_reg path when fast access is unavailable (that path may not
     support very long scans).
+
+    The scan is paced one CMD_XFER per USB round trip: the TAP simply
+    holds in Shift-DR while the host waits (TCK stops, TMS stays 0), so
+    round trips are protocol-invisible.  The previous single-fire
+    implementation streamed the whole ~2 kB command burst back to back,
+    which outran the probe firmware's USB OUT buffering and crashed it
+    into the RP2040 bootloader -- reproducibly, three times, only on the
+    long ILA burst (2026-12-16, 2026-12-19 x2); short reads and
+    openFPGALoader's synchronously-paced transfers never trigger it.
     """
     if not _USE_FAST:
         return e.jtag.read_reg(IR_ER1, nbits)
     pkt = []
     pkt += _clk(tms=1, pulses=1)           # RTI -> Select-DR
     pkt += _clk(tms=0, pulses=2)           # -> Capture-DR -> Shift-DR
+    pkt += [0x00]                          # CMD_STOP; TAP parked in Shift-DR
+    e.jtag.write(pkt)
+    # navigation-only batch -> no TDO response bytes (see _access_fast)
+
+    value = 0
+    consumed = 0                           # bits shifted out so far
     remaining = nbits - 1                  # last bit via CMD_CLK readout
-    resp = 0
     while remaining > 0:
         chunk = min(remaining, 248)
-        pkt += _xfer_pkt([0] * chunk)
-        resp += (chunk + 7) // 8
+        pkt = _xfer_pkt([0] * chunk) + [0x00]
+        e.jtag.write(pkt)
+        want = (chunk + 7) // 8
+        rx = e.jtag.read(want)
+        if len(rx) < want:
+            raise RuntimeError(
+                "long_er1_scan: short response %d/%d bytes at bit %d "
+                "(%d-bit scan); USB transport interrupted?"
+                % (len(rx), want, consumed, nbits))
+        value |= _unpack_bits(rx, chunk) << consumed
+        consumed += chunk
         remaining -= chunk
-    pkt += _clk(tms=1, readout=True)       # last bit + Exit1-DR
+
+    pkt = _clk(tms=1, readout=True)        # last bit + Exit1-DR
     _dr_exit(pkt)
     pkt += [0x00]                          # CMD_STOP
     e.jtag.write(pkt)
-    rx = e.jtag.read(resp + 1)
-    value = _unpack_bits(rx[:resp], nbits - 1)
+    rx = e.jtag.read(1)
+    if not rx:
+        raise RuntimeError("long_er1_scan: no response for last bit")
     if rx[-1]:
         value |= 1 << (nbits - 1)
     return value

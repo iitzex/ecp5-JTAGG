@@ -40,13 +40,19 @@ Manual channel mode (auto-rotate off):
    `{8'hA6, frozen, triggered, 6'd0, capture_len[15:0]}`.
    The Capture-DR edge rewinds the read pointer to window[0].
 2. Optionally select `ILA_STATUS2` (channel `CHANNELS+2`):
-   `{8'hA7, trig_offset[15:0], 8'd0}` — trigger position in the window.
+   `{8'hA7, trig_offset[15:0], 5'b0, ctl_src}` — trigger position and the
+   selected trigger source.  The trigger source is software-selectable via
+   ER2 control writes `0x70..0x77` (`bit3` = arm strobe, `bit2:0` = source:
+   `0` = external `trigger`, `1` = `trig_alt`, `2` = immediate,
+   `3` = full window).
 3. Read `ILA_STATUS` again to re-prime window[0], select `ILA_DATA`
    (channel `CHANNELS+1`), and shift `capture_len*32` bits in one ER1
    scan. Bits beyond the window read as 0.
 
-Host side (dirtyJTAG): `host/ila_read.py --channels 12 [--out capture.csv]`.
-Not yet validated on hardware; the RTL protocol is covered by simulation.
+Host side (dirtyJTAG): `host/ila_read.py --channels 12 [--out capture.csv]`
+(`--slow` reads one 32-bit word per ER1 access instead of a single long
+scan — slower but transport-safe on flaky USB probes; `--retries N`
+retries the whole capture).  Board-validated on the i2s_spdif design.
 
 ## Simulation
 
