@@ -13,8 +13,10 @@
 //   jupdate   : high during the Update-DR cycle
 //   jtdi      : raw TDI re-clocked on JTCK (one cycle behind the TB drive)
 //   jrstn     : low in Test-Logic-Reset
-// The TAP advances state on the rising edge; the DUT samples the pins on
-// the same edge, seeing the pre-edge (old) pin values, JTAG-style.
+// The TAP advances state on the rising edge (state regs launch at posedge,
+// like the real TAP); the DUT's input bank samples the pins at the falling
+// edge and its FSMs consume the banked values at the next posedge -- seeing
+// the same pre-edge (old) pin pairing as before, JTAG-style.
 // ER1 reads sample jtto1 (the stream-muxed TDO), so burst readout and
 // plain channel reads share dr_read32.
     localparam IR_ER1 = 8'h32;
@@ -81,13 +83,13 @@
             tms_raw = tms;
             tdi_raw = tdi;
             #(HALF) begin
-                jtck_model = 1'b1;        // clocks the jtdi re-clock reg
-                `JTAG_DUT.jtck   = 1'b1;        // rising edge: DUT samples pins
+                jtck_model = 1'b1;
+                `JTAG_DUT.jtck   = 1'b1;   // posedge: DUT samples banked pins
             end
             #(HALF) begin
+                state = tap_next(state, tms);   // state advances; pins follow (comb)
                 jtck_model = 1'b0;
-                `JTAG_DUT.jtck   = 1'b0;
-                state = tap_next(state, tms);
+                `JTAG_DUT.jtck   = 1'b0;   // negedge: DUT banks the new pins
             end
         end
     endtask
@@ -128,6 +130,41 @@
             tck(1'b1, v[7]);  // last bit + Exit1-DR
             tck(1'b1, 1'b0);  // Update-DR (DUT commits)
             tck(1'b0, 1'b0);  // -> Run-Test/Idle
+        end
+    endtask
+
+    // dr_write8 with the JUPDATE level stretched over `hold` extra of the
+    // DUT's sampling edges: models the dirtyJTAG fast path, where fabric
+    // jtck skew makes the (one-TAP-state) Update-DR level span 2+ fabric
+    // clock edges.  A TAP cannot stay in Update-DR via TMS, so the stretch
+    // is emulated by forcing the DUT's banked jupdate (the FSM input) high
+    // for `hold` extra cycles after the real Update-DR.  The DUT must still
+    // commit exactly once.
+    task dr_write8_stretch(input [7:0] v, input integer hold);
+        integer k;
+        begin
+            tck(1'b1, 1'b0);  // RTI -> Select-DR
+            tck(1'b0, 1'b0);  // Select-DR -> Capture-DR
+            tck(1'b0, 1'b0);  // capture edge: Capture-DR -> Shift-DR
+            for (k = 0; k < 7; k = k + 1)
+                tck(1'b0, v[k]);
+            tck(1'b1, v[7]);  // last bit + Exit1-DR
+            tck(1'b1, 1'b0);  // -> Update-DR (real commit edge)
+            // stretch: keep jupdate_n asserted for `hold` extra posedges
+            // while the TAP walks on to Run-Test/Idle normally.
+            force `JTAG_DUT.jupdate_n = 1'b1;
+            repeat (hold) tck(1'b0, 1'b0);
+            release `JTAG_DUT.jupdate_n;
+            // TAP is already in Run-Test/Idle (or will be) after the tcks
+        end
+    endtask
+
+    // idle TCK cycles in Run-Test/Idle: lets one-commit-per-write side
+    // effects (e.g. the er2_wr_toggle shim) settle before a TB checks them
+    task idle_tcks(input integer n);
+        integer k;
+        begin
+            for (k = 0; k < n; k = k + 1) tck(1'b0, 1'b0);
         end
     endtask
 

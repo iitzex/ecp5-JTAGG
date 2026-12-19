@@ -80,6 +80,14 @@ Auto-rotate sweeps user probe channels only, never the ILA channels.
 - ECP5 has exactly one JTAGG primitive. Anything else that needs JTAG
   fabric access (e.g. a JTAG-to-cJTAG bridge host) must merge into this
   instance, not instantiate a second one.
+- `ecp5_jtagg_debug` exposes ER2 write observation (`er2_commit`,
+  `er2_wdata`, `er2_wr_toggle`). The toggle is edge-detected, so a
+  stretched Update-DR commits exactly once; core-clock consumers should
+  double-sync the toggle and sample `er2_wdata` on the toggle edge.
+- JTAGG inputs are banked at the JTCK negedge. Same-posedge fabric
+  sampling is hold-critical and nextpnr does not analyze JTAGG-output
+  clocks, so placement can break ER2 commits; the negedge bank is
+  placement-immune.
 - This repo is the source of truth for these files; i2s_spdif vendors
   copies of `rtl/`, the testbenches and `host/` and verifies them with
   `make check-vendor`. Edit here first, then copy over.
