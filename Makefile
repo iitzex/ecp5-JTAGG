@@ -73,6 +73,11 @@ sim_integration: | $(BUILD)
 		-o $(BUILD)/tb_jtagg_ila_rand_deep \
 		tb/tb_ecp5_jtagg_ila_rand.v $(RTL)
 	$(VVP) $(BUILD)/tb_jtagg_ila_rand_deep +SEED=512512 +ROUNDS=2
+	$(IVERILOG) $(IVFLAGS) -DCFG_DEPTH=64 -DCFG_POST=1 -DCFG_PRE=0 \
+		-DCFG_CHANNELS=2 -o $(BUILD)/tb_jtagg_ila_rand_pre0 \
+		tb/tb_ecp5_jtagg_ila_rand.v $(RTL)
+	$(VVP) $(BUILD)/tb_jtagg_ila_rand_pre0 +SEED=7919 +ROUNDS=12
+	$(VVP) $(BUILD)/tb_jtagg_ila_rand_pre0 +SEED=31337 +ROUNDS=12
 
 lint:
 	# -Wfuture-PROCASSINIT: CI verilator 5.020 predates the PROCASSINIT
