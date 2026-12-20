@@ -70,8 +70,14 @@ CI (`.github/workflows/ci.yml`) runs lint + sim on push/PR.
 
 Coverage includes parameter-boundary and randomized ILA tests (golden
 stream comparison), illegal-parameter guard checks, auto-rotate scan, an
-end-to-end capture → status → burst readout over a behavioral TAP model,
-and a randomized end-to-end integration test
+end-to-end capture → status → burst readout, the software-selectable
+trigger sources (underrun/trig_alt/immediate/full), stretched control
+writes, a TAP-reset recovery, a mid-stream channel switch (stream_on
+clear), and randomized end-to-end integration tests -- all over a
+behavioral TAP model.  `make coverage` runs RTL line coverage
+(verilator --coverage-line, TB files excluded): 182/182 = 100%.
+`docs/jtagg-spec.md` maps the Lattice JTAGG primitive pin semantics to
+this implementation, fact by fact, with the verifying tests.
 (`tb_ecp5_jtagg_ila_rand`): all four trigger sources, decoy control
 writes that must not re-arm, user-probe readback, both readout paths
 (one long ER1 scan and one 32-bit access per word), and the post-burst
