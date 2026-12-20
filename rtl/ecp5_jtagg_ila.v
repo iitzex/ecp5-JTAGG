@@ -47,7 +47,13 @@ module ecp5_jtagg_ila #(
     input  wire        trigger,     // trigger source 0 (default)
     input  wire        trig_alt,    // trigger source 1 (application-provided)
     output wire        ila_triggered,
-    output wire        ila_frozen
+    output wire        ila_frozen,
+    // ER2 write observation for sibling loaders (reserved-index decoding
+    // lives in each consumer; the ILA owns 0x70-0x77).  er2_wr_toggle_o
+    // flips exactly once per committed ER2 write; er2_wdata_o is the
+    // latched 7-bit payload (stable across the toggle).
+    output wire        er2_wr_toggle_o,
+    output wire [6:0]  er2_wdata_o
 );
 
     localparam [7:0] CH_STATUS  = CHANNELS[7:0];
@@ -59,6 +65,7 @@ module ecp5_jtagg_ila #(
     wire        er1_shift;
     wire        er2_commit;
     wire [6:0]  er2_wdata;
+    wire        er2_wr_toggle;   // one toggle per ER2 write (jtck shim)
 
     // ---- ER2-reserved control write (software-selectable trigger) ---------
     // ER2 write values with bits[6:4] == 3'b111 (0x70..0x77) never collide
@@ -221,9 +228,8 @@ module ecp5_jtagg_ila #(
     );
     /* verilator lint_on PINCONNECTEMPTY */
 
-    // er2_wr_toggle is left unconnected here; applications that need a
-    // one-toggle-per-ER2-write handoff (e.g. coefficient loaders) consume
-    // it in their own wrapper next to this instance.
+    // er2_wr_toggle_o / er2_wdata_o export the ER2 write handoff for
+    // sibling loaders (see the ports above).
     /* verilator lint_off PINMISSING */
     ecp5_jtagg_debug #(.CHANNELS(CHANNELS + 3),
                        .AUTO_CHANNELS(CHANNELS)) u_debug (
@@ -235,8 +241,11 @@ module ecp5_jtagg_ila #(
         .er1_stream_en(stream_on),
         .er1_stream_bit(shift_reg[0]),
         .er2_commit(er2_commit),
-        .er2_wdata(er2_wdata)
+        .er2_wdata(er2_wdata),
+        .er2_wr_toggle(er2_wr_toggle)
     );
+    assign er2_wr_toggle_o = er2_wr_toggle;
+    assign er2_wdata_o     = er2_wdata;
     /* verilator lint_on PINMISSING */
 
     always @(posedge jtck) begin
