@@ -10,6 +10,16 @@ RTL = rtl/ecp5_jtagg_debug.v rtl/datapath_ila_bram.v rtl/ecp5_jtagg_ila.v
 
 sim: sim_debug sim_ila sim_integration
 
+.PHONY: coverage
+
+# ---- RTL line coverage over the full sim suite -----------------------------
+# Verilator --coverage-line builds+runs every sim TB, merges the databases
+# and reports per-module RTL line coverage.  Exits 1 if anything is
+# uncovered (the unreachable-by-design lines are waived in the RTL with
+# coverage_off pragmas -- see rtl/ecp5_jtagg_ila.v).
+coverage:
+	sh scripts/coverage.sh
+
 $(BUILD):
 	mkdir -p $(BUILD)
 
